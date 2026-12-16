@@ -83,7 +83,7 @@ export default function UserDashboardPage() {
   }
 
   const activeBookings = (bookings || []).filter(
-    (b: any) => !["completed", "reported", "reschedule_failed"].includes(b.status)
+    (b: any) => !["completed", "reported", "cancelled", "payment_failed", "reschedule_failed", "disputed"].includes(b.status)
   );
 
   return (

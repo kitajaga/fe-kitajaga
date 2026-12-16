@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft } from "@fortawesome/free-solid-svg-icons/faArrowLeft";
@@ -10,6 +10,8 @@ import { faCheck } from "@fortawesome/free-solid-svg-icons/faCheck";
 import { faChevronRight } from "@fortawesome/free-solid-svg-icons/faChevronRight";
 import { faSpinner } from "@fortawesome/free-solid-svg-icons/faSpinner";
 import { faTrash } from "@fortawesome/free-solid-svg-icons/faTrash";
+import { faMagnifyingGlass } from "@fortawesome/free-solid-svg-icons/faMagnifyingGlass";
+import { faLocationDot } from "@fortawesome/free-solid-svg-icons/faLocationDot";
 import { useApi } from "@/hooks/useApi";
 import { fetchPatients, createBooking, deletePatient } from "@/lib/api";
 import dynamic from "next/dynamic";
@@ -21,6 +23,14 @@ const MapPicker = dynamic(() => import("@/components/MapPicker"), {
 });
 
 import { Suspense } from "react";
+
+interface NominatimResult {
+  place_id: number;
+  display_name: string;
+  name?: string;
+  lat: string;
+  lon: string;
+}
 
 const TOTAL_STEPS = 4;
 
@@ -38,11 +48,151 @@ function NewBookingContent() {
   const [facilityAddress, setFacilityAddress] = useState("");
   const [facilityLatitude, setFacilityLatitude] = useState<number | null>(null);
   const [facilityLongitude, setFacilityLongitude] = useState<number | null>(null);
+  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number } | null>(null);
+  const [suggestions, setSuggestions] = useState<NominatimResult[]>([]);
+  const [searchingFacility, setSearchingFacility] = useState(false);
+  const [hasManualLocation, setHasManualLocation] = useState(false);
+  const [addressAutoFilled, setAddressAutoFilled] = useState(false);
+  const suppressNextAutoSearchRef = useRef(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [isCreatingPatient, setIsCreatingPatient] = useState(false);
 
   const { data: patients, loading: loadingPatients } = useApi(fetchPatients);
   const selectedPatient = (patients || []).find((p: any) => p.id === patientId);
+
+  // Capture user GPS on mount for default Leaflet view & biased hospital search
+  useEffect(() => {
+    if (typeof navigator !== "undefined" && navigator.geolocation) {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
+        },
+        () => {
+          // Ignore denied permission; MapPicker keeps fallback
+        },
+        { timeout: 5000 }
+      );
+    }
+  }, []);
+
+  const searchFacility = useCallback(async (query: string, autoApplyTop: boolean): Promise<NominatimResult[]> => {
+    const trimmed = query.trim();
+    if (trimmed.length < 3) {
+      setSuggestions([]);
+      return [];
+    }
+
+    setSearchingFacility(true);
+    try {
+      const params = new URLSearchParams({
+        format: "json",
+        addressdetails: "1",
+        countrycodes: "id",
+        "accept-language": "id",
+        limit: "5",
+        q: trimmed,
+      });
+      if (userCoords) {
+        const delta = 0.35;
+        params.set(
+          "viewbox",
+          `${userCoords.lng - delta},${userCoords.lat + delta},${userCoords.lng + delta},${userCoords.lat - delta}`
+        );
+      }
+
+      const res = await fetch(`https://nominatim.openstreetmap.org/search?${params.toString()}`);
+      if (!res.ok) return [];
+      const results: NominatimResult[] = await res.json();
+      setSuggestions(results);
+
+      if (autoApplyTop && results.length > 0) {
+        const top = results[0];
+        const lat = parseFloat(top.lat);
+        const lng = parseFloat(top.lon);
+        if (!isNaN(lat) && !isNaN(lng)) {
+          setFacilityLatitude(lat);
+          setFacilityLongitude(lng);
+          if (!facilityAddress.trim() || addressAutoFilled) {
+            setFacilityAddress(top.display_name);
+            setAddressAutoFilled(true);
+          }
+        }
+      }
+
+      return results;
+    } catch {
+      return [];
+    } finally {
+      setSearchingFacility(false);
+    }
+  }, [userCoords, facilityAddress, addressAutoFilled]);
+
+  // Debounced auto-search when user types hospital/facility name
+  useEffect(() => {
+    if (step !== 3) return;
+    if (suppressNextAutoSearchRef.current) {
+      suppressNextAutoSearchRef.current = false;
+      return;
+    }
+    const trimmed = facilityName.trim();
+    if (trimmed.length < 3) {
+      setSuggestions([]);
+      return;
+    }
+
+    const timer = setTimeout(() => {
+      void searchFacility(trimmed, !hasManualLocation);
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [facilityName, step, hasManualLocation, searchFacility]);
+
+  const handleSelectSuggestion = (item: NominatimResult) => {
+    const lat = parseFloat(item.lat);
+    const lng = parseFloat(item.lon);
+    const shortName = item.name || item.display_name.split(",")[0]?.trim() || facilityName;
+    suppressNextAutoSearchRef.current = true;
+    setFacilityName(shortName);
+    setFacilityAddress(item.display_name);
+    setAddressAutoFilled(true);
+    setHasManualLocation(false);
+    if (!isNaN(lat) && !isNaN(lng)) {
+      setFacilityLatitude(lat);
+      setFacilityLongitude(lng);
+    }
+    setSuggestions([]);
+  };
+
+  const handleManualFacilitySearch = async () => {
+    setHasManualLocation(false);
+    const results = await searchFacility(facilityName, true);
+    if (results.length > 0) {
+      setSuggestions(results);
+    }
+  };
+
+  const handleMapSelect = async (lat: number, lng: number) => {
+    setHasManualLocation(true);
+    setFacilityLatitude(lat);
+    setFacilityLongitude(lng);
+    setSuggestions([]);
+
+    if (!facilityAddress.trim() || addressAutoFilled) {
+      try {
+        const res = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=json&accept-language=id&lat=${lat}&lon=${lng}`
+        );
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.display_name) {
+            setFacilityAddress(data.display_name);
+            setAddressAutoFilled(true);
+          }
+        }
+      } catch {
+        // Ignore reverse geocode failure
+      }
+    }
+  };
 
   const canNext = useCallback((): boolean => {
     switch (step) {
@@ -258,14 +408,81 @@ function NewBookingContent() {
           <p className={styles.stepSubtitle}>Rumah sakit atau klinik tujuan</p>
           <div className={styles.inputGroup}>
             <label className={styles.inputLabel} htmlFor="facility-name">Nama Fasilitas</label>
-            <input
-              id="facility-name"
-              type="text"
-              className={styles.input}
-              placeholder="Contoh: RSCM Kencana"
-              value={facilityName}
-              onChange={(e) => setFacilityName(e.target.value)}
-            />
+            <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+              <input
+                id="facility-name"
+                type="text"
+                className={styles.input}
+                style={{ flex: 1 }}
+                placeholder="Contoh: RSUP Dr. Sardjito"
+                value={facilityName}
+                onChange={(e) => {
+                  setFacilityName(e.target.value);
+                  setHasManualLocation(false);
+                }}
+              />
+              <button
+                type="button"
+                onClick={handleManualFacilitySearch}
+                disabled={searchingFacility || facilityName.trim().length < 3}
+                style={{
+                  padding: "0 14px",
+                  height: "44px",
+                  borderRadius: "10px",
+                  border: "none",
+                  background: "var(--color-primary)",
+                  color: "#ffffff",
+                  fontWeight: 600,
+                  fontSize: "0.875rem",
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: "6px",
+                  cursor: "pointer",
+                  opacity: searchingFacility || facilityName.trim().length < 3 ? 0.6 : 1,
+                }}
+              >
+                <FontAwesomeIcon icon={searchingFacility ? faSpinner : faMagnifyingGlass} spin={searchingFacility} />
+                Cari
+              </button>
+            </div>
+
+            {suggestions.length > 0 && (
+              <div
+                style={{
+                  marginTop: "6px",
+                  border: "1px solid var(--border-color, #e2e8f0)",
+                  borderRadius: "10px",
+                  background: "#ffffff",
+                  boxShadow: "0 6px 18px rgba(0,0,0,0.08)",
+                  overflow: "hidden",
+                }}
+              >
+                {suggestions.map((item) => (
+                  <button
+                    key={item.place_id}
+                    type="button"
+                    onClick={() => handleSelectSuggestion(item)}
+                    style={{
+                      width: "100%",
+                      textAlign: "left",
+                      padding: "10px 12px",
+                      background: "transparent",
+                      border: "none",
+                      borderBottom: "1px solid #f1f5f9",
+                      cursor: "pointer",
+                      display: "flex",
+                      alignItems: "flex-start",
+                      gap: "10px",
+                    }}
+                  >
+                    <FontAwesomeIcon icon={faHospital} style={{ color: "var(--color-primary)", marginTop: "3px" }} />
+                    <span style={{ fontSize: "0.82rem", color: "#1e293b", lineHeight: 1.35 }}>
+                      {item.display_name}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
           <div className={styles.inputGroup}>
             <label className={styles.inputLabel} htmlFor="facility-address">Alamat Lengkap</label>
@@ -274,24 +491,29 @@ function NewBookingContent() {
               className={styles.textarea}
               placeholder="Jalan, RT/RW, Kecamatan, Kota..."
               value={facilityAddress}
-              onChange={(e) => setFacilityAddress(e.target.value)}
+              onChange={(e) => {
+                setFacilityAddress(e.target.value);
+                setAddressAutoFilled(false);
+              }}
             />
           </div>
           <div className={styles.inputGroup} style={{ marginTop: "1rem" }}>
             <label className={styles.inputLabel}>Titik Lokasi Peta</label>
-            <p className={styles.emptyText} style={{ marginBottom: "0.5rem", fontSize: "0.85rem" }}>Sentuh/klik peta untuk menentukan titik koordinat fasilitas</p>
+            <p className={styles.emptyText} style={{ marginBottom: "0.5rem", fontSize: "0.85rem" }}>
+              Otomatis terisi saat memilih fasilitas, atau klik peta untuk menyesuaikan titik koordinat
+            </p>
             <div style={{ height: "250px", borderRadius: "8px", border: "1px solid var(--border-color)", overflow: "hidden" }}>
               <MapPicker 
                 initialLatitude={facilityLatitude || undefined} 
                 initialLongitude={facilityLongitude || undefined}
-                onLocationSelect={(lat, lng) => {
-                  setFacilityLatitude(lat);
-                  setFacilityLongitude(lng);
-                }}
+                defaultLatitude={userCoords?.lat}
+                defaultLongitude={userCoords?.lng}
+                onLocationSelect={handleMapSelect}
               />
             </div>
             {facilityLatitude && facilityLongitude && (
-              <p style={{ marginTop: "0.5rem", fontSize: "0.85rem", color: "var(--color-primary)" }}>
+              <p style={{ marginTop: "0.5rem", fontSize: "0.85rem", color: "var(--color-primary)", display: "flex", alignItems: "center", gap: "6px" }}>
+                <FontAwesomeIcon icon={faLocationDot} />
                 Titik terpilih: {facilityLatitude.toFixed(4)}, {facilityLongitude.toFixed(4)}
               </p>
             )}

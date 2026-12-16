@@ -14,6 +14,7 @@ import { faLightbulb } from "@fortawesome/free-solid-svg-icons/faLightbulb";
 import { faCircleCheck } from "@fortawesome/free-solid-svg-icons/faCircleCheck";
 import { faHeartPulse } from "@fortawesome/free-solid-svg-icons/faHeartPulse";
 import { faShieldHeart } from "@fortawesome/free-solid-svg-icons/faShieldHeart";
+import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import styles from "./home.module.css";
 import { fetchCaregiverProfile, fetchBookings, getUser, updateCaregiverStatus, updateCaregiverLocation, getToken, getSocketBaseUrl } from "@/lib/api";
 import { io } from "socket.io-client";
@@ -227,8 +228,12 @@ export default function CaregiverHomePage() {
               boxShadow: "0 10px 20px rgba(37,99,235,0.2)"
             }}>
               <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "8px" }}>
-                <span style={{ fontWeight: 700, fontSize: "14px", textTransform: "uppercase", letterSpacing: "0.5px" }}>🔔 Pesanan Baru Masuk!</span>
-                <button onClick={() => setIncomingOffer(null)} style={{ background: "transparent", border: "none", color: "white", cursor: "pointer", fontSize: "16px" }}>✕</button>
+                <span style={{ fontWeight: 700, fontSize: "14px", textTransform: "uppercase", letterSpacing: "0.5px", display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                  <FontAwesomeIcon icon={faBell} /> Pesanan Baru Masuk!
+                </span>
+                <button onClick={() => setIncomingOffer(null)} aria-label="Tutup notifikasi" style={{ background: "transparent", border: "none", color: "white", cursor: "pointer", fontSize: "16px" }}>
+                  <FontAwesomeIcon icon={faXmark} />
+                </button>
               </div>
               <p style={{ margin: "4px 0", fontSize: "15px", fontWeight: 600 }}>Pasien: {incomingOffer.patientName || "Pasien"}</p>
               <p style={{ margin: "4px 0 12px 0", fontSize: "13px", opacity: 0.9 }}>Tujuan: {incomingOffer.facilityName || "Fasilitas Kesehatan"}</p>

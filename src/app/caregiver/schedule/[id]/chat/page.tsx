@@ -4,7 +4,7 @@ import { useEffect, useState, useRef } from "react";
 import { useRouter, useParams } from "next/navigation";
 import { io, Socket } from "socket.io-client";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowLeft, faUserCircle, faPaperPlane } from "@fortawesome/free-solid-svg-icons";
+import { faArrowLeft, faUserCircle, faPaperPlane, faLocationDot } from "@fortawesome/free-solid-svg-icons";
 import { getBookingDetail, getToken, getUser, getSocketBaseUrl, fetchChatHistory } from "@/lib/api";
 import styles from "./chat.module.css";
 
@@ -13,6 +13,7 @@ interface Message {
   senderId: string;
   senderRole: string;
   message: string;
+  photoUrl?: string | null;
   sentAt: string;
   type?: string;
 }
@@ -54,12 +55,13 @@ export default function ChatPage() {
       });
     });
 
-    socket.on("progress_update", (data: { statusLabel?: string; status?: string }) => {
+    socket.on("progress_update", (data: { statusLabel?: string; status?: string; photoUrl?: string | null }) => {
       const sysMsg: Message = {
         id: `progress-${Date.now()}`,
         senderId: "system",
         senderRole: "system",
-        message: `📍 Update: ${data.statusLabel || data.status}`,
+        message: `Update: ${data.statusLabel || data.status}`,
+        photoUrl: data.photoUrl || null,
         sentAt: new Date().toISOString(),
         type: "progress_update",
       };
@@ -121,9 +123,19 @@ export default function ChatPage() {
           )}
           {messages.map((msg) => {
             if (msg.senderRole === "system" || msg.type === "progress_update") {
+              const cleanMessage = msg.message.replace(/^📍\s*/, "");
               return (
                 <div key={msg.id} className={styles.systemBubble}>
-                  {msg.message}
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                    <FontAwesomeIcon icon={faLocationDot} /> {cleanMessage}
+                  </span>
+                  {msg.photoUrl && (
+                    <img
+                      src={msg.photoUrl}
+                      alt="Foto bukti progress"
+                      style={{ display: "block", margin: "8px auto 0", maxWidth: "200px", borderRadius: "8px" }}
+                    />
+                  )}
                 </div>
               );
             }

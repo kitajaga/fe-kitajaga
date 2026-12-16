@@ -1,6 +1,6 @@
 export const BOOKING_STATUS_LABELS: Record<string, string> = {
   pending_matching: "Mencari Caregiver",
-  matched: "Terjadwal",
+  matched: "Menunggu Pembayaran",
   paid: "Pembayaran Diterima",
   scheduled: "Menunggu Jadwal",
   in_progress: "Sedang Berjalan",
@@ -13,6 +13,8 @@ export const BOOKING_STATUS_LABELS: Record<string, string> = {
   heading_back: "Perjalanan Pulang",
   completed: "Selesai",
   reported: "Laporan Terkirim",
+  cancelled: "Dibatalkan",
+  disputed: "Dalam Sengketa",
   rescheduling: "Dijadwalkan Ulang",
   reschedule_failed: "Gagal Dijadwalkan Ulang",
   payment_failed: "Pembayaran Gagal",
