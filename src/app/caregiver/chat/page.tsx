@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faHouse, faCalendarDays, faComments, faUserCircle, faChevronRight, faCircle } from "@fortawesome/free-solid-svg-icons";
 import styles from "./chat-list.module.css";
-import { fetchBookings } from "@/lib/api";
+import { fetchBookings, fetchChatHistory } from "@/lib/api";
 
 export default function ChatListPage() {
   const router = useRouter();
@@ -21,13 +21,29 @@ export default function ChatListPage() {
           !["pending_matching", "rescheduling", "cancelled", "completed", "reported", "payment_failed"].includes(b.status)
         );
         
-        const formattedChats = activeBookings.map((b: any) => ({
-          id: b.id,
-          patientName: b.patient?.name || "Pasien",
-          lastMessage: "Mulai percakapan...",
-          time: new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" }),
-          unread: 0
-        }));
+        const formattedChats = await Promise.all(
+          activeBookings.map(async (b: any) => {
+            let lastMessage = "Mulai percakapan...";
+            let time = new Date(b.createdAt || Date.now()).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+            try {
+              const history = await fetchChatHistory(b.id);
+              if (history && history.length > 0) {
+                const latest = history[history.length - 1];
+                lastMessage = latest.message || lastMessage;
+                time = new Date(latest.sentAt || latest.createdAt || Date.now()).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+              }
+            } catch {
+              // ignore individual chat fetch failure
+            }
+            return {
+              id: b.id,
+              patientName: b.patient?.name || "Pasien",
+              lastMessage,
+              time,
+              unread: 0
+            };
+          })
+        );
         
         setChats(formattedChats);
       } catch (err) {

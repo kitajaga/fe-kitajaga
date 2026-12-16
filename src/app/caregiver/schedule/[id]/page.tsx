@@ -99,6 +99,15 @@ export default function DetailSchedulePage() {
     };
   }, [bookingId]);
 
+  // Auto-refresh while waiting for payment or matching so caregiver sees paid status immediately
+  useEffect(() => {
+    if (booking?.status !== "matched" && booking?.status !== "pending_matching") return;
+    const poll = setInterval(() => {
+      fetchDetail();
+    }, 5000);
+    return () => clearInterval(poll);
+  }, [booking?.status, bookingId]);
+
   const handleAccept = async () => {
     setAccepting(true);
     try {
@@ -156,9 +165,16 @@ export default function DetailSchedulePage() {
     );
   }
 
-  const dateStr = new Date(booking.scheduledAt).toLocaleString("id-ID", {
-    weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit"
-  });
+  const dateStr = booking.scheduledAt
+    ? new Date(booking.scheduledAt).toLocaleString("id-ID", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "Layanan Segera (Hari Ini)";
 
   return (
     <div className={styles.pageWrapper}>
@@ -309,24 +325,50 @@ export default function DetailSchedulePage() {
                 <span>Harap baca dan setujui Guidebook sebelum menerima atau memulai layanan.</span>
               </div>
               <button className={styles.startButton} onClick={handleAcknowledge} disabled={actionLoading || !guidebook}>
-                {actionLoading ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faCheckCircle} />} Saya Telah Membaca & Paham
+                {actionLoading ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faCheckCircle} />} Saya Telah Membaca &amp; Paham
               </button>
             </div>
           )
-        ) : !isGuidebookAcknowledged ? (
-          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-            <div className={styles.alertBox} style={{ marginBottom: "0.5rem" }}>
+        ) : booking.status === "matched" ? (
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem", width: "100%" }}>
+            <div className={styles.alertBox} style={{ marginBottom: "0.25rem" }}>
               <FontAwesomeIcon icon={faTriangleExclamation} className={styles.alertIcon} />
-              <span>Harap setujui Guidebook sebelum memulai layanan.</span>
+              <span>Menunggu pembayaran dari keluarga pasien sebelum layanan dapat dimulai.</span>
             </div>
-            <button className={styles.startButton} onClick={handleAcknowledge} disabled={actionLoading || !guidebook}>
-              {actionLoading ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faCheckCircle} />} Saya Telah Membaca & Paham
+            <button className={styles.startButton} onClick={() => router.push(`/caregiver/schedule/${bookingId}/chat`)}>
+              Chat Keluarga
             </button>
           </div>
-        ) : (
-          <button className={styles.startButton} onClick={handleStart}>
-            Mulai Layanan
+        ) : ["paid", "scheduled", "in_progress"].includes(booking.status) ? (
+          !isGuidebookAcknowledged ? (
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+              <div className={styles.alertBox} style={{ marginBottom: "0.5rem" }}>
+                <FontAwesomeIcon icon={faTriangleExclamation} className={styles.alertIcon} />
+                <span>Harap setujui Guidebook sebelum memulai layanan.</span>
+              </div>
+              <button className={styles.startButton} onClick={handleAcknowledge} disabled={actionLoading || !guidebook}>
+                {actionLoading ? <FontAwesomeIcon icon={faSpinner} spin /> : <FontAwesomeIcon icon={faCheckCircle} />} Saya Telah Membaca &amp; Paham
+              </button>
+            </div>
+          ) : (
+            <button className={styles.startButton} onClick={handleStart}>
+              {booking.status === "in_progress" ? "Lanjutkan Tracking" : "Mulai Layanan"}
+            </button>
+          )
+        ) : booking.status === "completed" ? (
+          <button className={styles.startButton} onClick={() => router.push(`/caregiver/schedule/${bookingId}/report`)}>
+            Isi Laporan Selesai
           </button>
+        ) : (
+          <div className={styles.alertBox} style={{ width: "100%", justifyContent: "center" }}>
+            <span>
+              {booking.status === "cancelled"
+                ? "Pesanan dibatalkan"
+                : booking.status === "reported"
+                ? "Layanan selesai & dilaporkan"
+                : `Status pesanan: ${booking.status.replace(/_/g, " ")}`}
+            </span>
+          </div>
         )}
       </footer>
     </div>

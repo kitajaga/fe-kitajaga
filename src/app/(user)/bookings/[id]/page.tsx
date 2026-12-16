@@ -49,38 +49,39 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
   const [review, setReview] = useState("");
   const [showChat, setShowChat] = useState(false);
 
-  useEffect(() => {
-    async function loadData() {
-      try {
-        const b = await getBookingDetail(id);
-        setBooking(b);
-        
-        // Extract nested caregiver data from booking response
-        if (b.caregiver) {
-          setCaregiver(b.caregiver);
-        }
-        
-        if (b.patientId) {
-          try {
-            const p = await fetchPatientById(b.patientId);
-            setPatient(p);
-          } catch (e) { console.error(e); }
-        }
-
-        if (b.report) {
-          setReport(b.report);
-        }
-        
-        try {
-          const prog = await getBookingProgress(id);
-          setProgressList(prog.history);
-        } catch (e) { console.error(e); }
-      } catch (e) {
-        console.error("Failed to load booking details", e);
-      } finally {
-        setLoading(false);
+  const loadData = useCallback(async () => {
+    try {
+      const b = await getBookingDetail(id);
+      setBooking(b);
+      
+      // Extract nested caregiver data from booking response
+      if (b.caregiver) {
+        setCaregiver(b.caregiver);
       }
+      
+      if (b.patientId) {
+        try {
+          const p = await fetchPatientById(b.patientId);
+          setPatient(p);
+        } catch (e) { console.error(e); }
+      }
+
+      if (b.report) {
+        setReport(b.report);
+      }
+      
+      try {
+        const prog = await getBookingProgress(id);
+        setProgressList(prog.history);
+      } catch (e) { console.error(e); }
+    } catch (e) {
+      console.error("Failed to load booking details", e);
+    } finally {
+      setLoading(false);
     }
+  }, [id]);
+
+  useEffect(() => {
     loadData();
 
     // ── WebSocket Listener ──
@@ -105,7 +106,16 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
     return () => {
       socket.disconnect();
     };
-  }, [id]);
+  }, [id, loadData]);
+
+  // Auto-poll while waiting for matching, payment, or live progress
+  useEffect(() => {
+    if (!booking || !["pending_matching", "matched", "in_progress"].includes(booking.status)) return;
+    const poll = setInterval(() => {
+      loadData();
+    }, 5000);
+    return () => clearInterval(poll);
+  }, [booking?.status, loadData]);
 
   const progressStatuses = new Set(progressList.map((p) => p.status));
   const latestProgress = progressList[progressList.length - 1];
@@ -133,6 +143,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
     setIsProcessingPayment(true);
     try {
       const res = await chargePayment(id);
+      await loadData();
       if (res && res.redirectUrl) {
         window.open(res.redirectUrl, "_blank");
       } else {
@@ -269,14 +280,16 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                 </div>
               </div>
             </div>
-            {booking.status === "in_progress" && (
+            {["matched", "paid", "scheduled", "in_progress"].includes(booking.status) && (
               <div className={styles.actionRow}>
                 <button className={styles.primaryAction} id="booking-chat-btn" onClick={() => setShowChat(true)}>
                   <FontAwesomeIcon icon={faComments} /> Chat
                 </button>
-                <button className={styles.secondaryAction} id="booking-reschedule-btn">
-                  <FontAwesomeIcon icon={faRotateRight} /> Ganti
-                </button>
+                {booking.status === "in_progress" && (
+                  <button className={styles.secondaryAction} id="booking-reschedule-btn">
+                    <FontAwesomeIcon icon={faRotateRight} /> Ganti
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -284,19 +297,29 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
 
         {/* ── Payment Button (matched) ── */}
         {booking.status === "matched" && (
-          <button 
-            className={styles.primaryAction} 
-            style={{ padding: "16px" }} 
-            id="booking-pay-btn"
-            onClick={handlePay}
-            disabled={isProcessingPayment}
-          >
-            <FontAwesomeIcon icon={faCreditCard} /> {isProcessingPayment ? "Memproses..." : `Bayar Rp${booking.payment?.amount?.toLocaleString("id-ID") || " -"}`}
-          </button>
+          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
+            <button 
+              className={styles.primaryAction} 
+              style={{ padding: "16px" }} 
+              id="booking-pay-btn"
+              onClick={handlePay}
+              disabled={isProcessingPayment}
+            >
+              <FontAwesomeIcon icon={faCreditCard} /> {isProcessingPayment ? "Memproses..." : `Bayar Rp${(booking.payment?.amount ?? 150000).toLocaleString("id-ID")}`}
+            </button>
+            <button
+              onClick={handleMockPay}
+              disabled={isProcessingPayment}
+              id="booking-mock-pay-btn"
+              style={{ padding: "12px", background: "transparent", color: "var(--color-primary)", border: "1px dashed var(--color-primary)", borderRadius: "12px", cursor: "pointer", fontWeight: 600 }}
+            >
+              {isProcessingPayment ? "Memproses..." : "Simulasi Bayar Lunas (Demo)"}
+            </button>
+          </div>
         )}
 
-        {/* ── Progress Timeline (in_progress) ── */}
-        {booking.status === "in_progress" && (
+        {/* ── Progress Timeline (scheduled / in_progress / completed / reported) ── */}
+        {["scheduled", "in_progress", "completed", "reported"].includes(booking.status) && (
           <div className={styles.infoCard}>
             <h3 className={styles.infoCardTitle}>
               <span className={styles.infoCardTitleIcon}><FontAwesomeIcon icon={faLocationDot} /></span>
@@ -455,13 +478,22 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                 Tagihan pembayaran belum tersedia atau masih dalam proses pencarian caregiver.
               </p>
               {booking.status === "matched" && (
-                <button 
-                  onClick={handlePay} 
-                  disabled={isProcessingPayment}
-                  style={{ padding: "12px", background: "var(--color-primary)", color: "white", borderRadius: "8px", border: "none", cursor: "pointer", fontWeight: 600, width: "100%" }}
-                >
-                  {isProcessingPayment ? "Memproses..." : "Buat Tagihan & Bayar"}
-                </button>
+                <div style={{ display: "flex", gap: "10px", flexDirection: "column" }}>
+                  <button 
+                    onClick={handlePay} 
+                    disabled={isProcessingPayment}
+                    style={{ padding: "12px", background: "var(--color-primary)", color: "white", borderRadius: "8px", border: "none", cursor: "pointer", fontWeight: 600, width: "100%" }}
+                  >
+                    {isProcessingPayment ? "Memproses..." : "Buat Tagihan & Bayar"}
+                  </button>
+                  <button 
+                    onClick={handleMockPay} 
+                    disabled={isProcessingPayment}
+                    style={{ padding: "12px", background: "transparent", color: "var(--color-primary)", border: "1px dashed var(--color-primary)", borderRadius: "8px", cursor: "pointer", fontWeight: 600, width: "100%" }}
+                  >
+                    Simulasi Bayar Lunas (Demo)
+                  </button>
+                </div>
               )}
             </div>
           )}

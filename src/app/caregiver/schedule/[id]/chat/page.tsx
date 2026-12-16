@@ -79,9 +79,12 @@ export default function ChatPage() {
     e.preventDefault();
     if (!inputText.trim()) return;
 
-    if (socketRef.current?.connected) {
-      socketRef.current.emit("send_message", { bookingId, message: inputText });
+    if (!socketRef.current?.connected) {
+      alert("Koneksi chat belum tersambung, silakan coba kirim ulang sebentar lagi.");
+      return;
     }
+
+    socketRef.current.emit("send_message", { bookingId, message: inputText });
     setInputText("");
   };
 

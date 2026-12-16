@@ -54,13 +54,13 @@ function getStatusIcon(status: string) {
 type BookingCategory = "ongoing" | "upcoming" | "completed";
 function getBookingCategory(status: string): BookingCategory {
   if (["in_progress", "heading_to_patient", "picked_up_patient", "heading_to_facility", "arrived_registration", "waiting_in_queue", "in_consultation", "heading_back"].includes(status)) return "ongoing";
-  if (["completed", "reported", "payment_failed", "reschedule_failed"].includes(status)) return "completed";
+  if (["completed", "reported", "cancelled", "payment_failed", "reschedule_failed"].includes(status)) return "completed";
   return "upcoming";
 }
 
 const STATUS_LABEL: Record<string, string> = {
   pending_matching: "Mencari Caregiver",
-  matched: "Terjadwal",
+  matched: "Menunggu Pembayaran",
   paid: "Pembayaran Diterima",
   scheduled: "Menunggu Jadwal",
   in_progress: "Sedang Berjalan",
@@ -73,6 +73,7 @@ const STATUS_LABEL: Record<string, string> = {
   heading_back: "Perjalanan Pulang",
   completed: "Selesai",
   reported: "Laporan Terkirim",
+  cancelled: "Dibatalkan",
   rescheduling: "Dijadwalkan Ulang",
   reschedule_failed: "Gagal Dijadwalkan Ulang",
   payment_failed: "Pembayaran Gagal",

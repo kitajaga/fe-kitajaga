@@ -58,6 +58,23 @@ export default function TrackingPage() {
     loadData();
   }, [bookingId]);
 
+  const getCurrentCoords = (): Promise<{ latitude: number; longitude: number }> => {
+    const fallbackLat = booking?.patient?.location?.latitude ?? -7.7476878;
+    const fallbackLng = booking?.patient?.location?.longitude ?? 110.4148565;
+
+    return new Promise((resolve) => {
+      if (typeof navigator !== "undefined" && navigator.geolocation) {
+        navigator.geolocation.getCurrentPosition(
+          (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+          () => resolve({ latitude: fallbackLat, longitude: fallbackLng }),
+          { timeout: 3000 }
+        );
+      } else {
+        resolve({ latitude: fallbackLat, longitude: fallbackLng });
+      }
+    });
+  };
+
   const handleUpdateStatus = async (statusId: string, file: File | null) => {
     setUpdating(true);
     try {
@@ -72,10 +89,12 @@ export default function TrackingPage() {
         photoUrl = "https://via.placeholder.com/600x400.png?text=" + encodeURIComponent(statusId);
       }
 
+      const coords = await getCurrentCoords();
+
       const newProgress = await updateBookingProgress(bookingId, {
         status: statusId,
-        latitude: -6.1925,
-        longitude: 106.8415,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
         ...(photoUrl && { photoUrl })
       });
       setHistory(prev => [...prev, newProgress]);
@@ -131,6 +150,7 @@ export default function TrackingPage() {
   }
 
   const isCompleted = history.length > 0 && history[history.length - 1].status === "completed";
+  const isTrackable = ["paid", "scheduled", "in_progress"].includes(booking?.status);
 
   return (
     <div className={styles.pageWrapper}>
@@ -146,8 +166,8 @@ export default function TrackingPage() {
       <div className={styles.topMapArea}>
         <div className={styles.mapContainer}>
           <MapViewer 
-            latitude={booking?.latitude || -6.200000} 
-            longitude={booking?.longitude || 106.816666} 
+            latitude={booking?.patient?.location?.latitude ?? booking?.latitude ?? -7.7476878} 
+            longitude={booking?.patient?.location?.longitude ?? booking?.longitude ?? 110.4148565} 
             zoom={15} 
             popupText={booking?.patient?.name || "Lokasi Pasien"} 
           />
@@ -164,6 +184,19 @@ export default function TrackingPage() {
       </div>
 
       <div className={styles.content}>
+        {!isTrackable && !isCompleted && (
+          <div style={{
+            padding: "12px 16px",
+            marginBottom: "12px",
+            background: "#FEF2F2",
+            border: "1px solid #FECACA",
+            borderRadius: "12px",
+            color: "#991B1B",
+            fontSize: "0.875rem"
+          }}>
+            Booking belum dibayar atau tidak dalam status aktif untuk tracking (status saat ini: <strong>{booking?.status?.replace(/_/g, " ") || "-"}</strong>).
+          </div>
+        )}
         <div className={styles.progressCard}>
           <h3 className={styles.progressTitle}>Progress Layanan</h3>
           
@@ -197,7 +230,7 @@ export default function TrackingPage() {
         <button 
           className={styles.nextButton} 
           onClick={handleNextStep} 
-          disabled={updating}
+          disabled={updating || (!isTrackable && !isCompleted)}
         >
           {updating ? "Updating..." : isCompleted ? "Beri Laporan Selesai" : "Update Status"}
           {!updating && !isCompleted && <FontAwesomeIcon icon={faLocationArrow} />}
