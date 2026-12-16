@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
+import { faHeart } from "@fortawesome/free-solid-svg-icons/faHeart";
 import styles from "./SplashScreen.module.css";
 
 export default function SplashScreen({ onComplete }: { onComplete: () => void }) {
@@ -75,7 +77,9 @@ export default function SplashScreen({ onComplete }: { onComplete: () => void })
 
       {/* Bottom badge */}
       <div className={`${styles.bottomBadge} ${phase !== "enter" ? styles.badgeIn : ""}`}>
-        <span>Melayani dengan hati 💙</span>
+        <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+          Melayani dengan hati <FontAwesomeIcon icon={faHeart} style={{ color: "#38bdf8" }} />
+        </span>
       </div>
     </div>
   );

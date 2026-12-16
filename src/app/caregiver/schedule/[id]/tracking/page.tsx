@@ -5,6 +5,7 @@ import { useRouter, useParams } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
 import { faArrowLeft, faUser, faComments, faCheck, faLocationArrow, faSpinner } from "@fortawesome/free-solid-svg-icons";
 import { getBookingDetail, getBookingProgress, updateBookingProgress, PHOTO_REQUIRED_STATUSES } from "@/lib/api";
+import { compressImageToDataUrl } from "@/lib/image";
 import dynamic from "next/dynamic";
 import styles from "./tracking.module.css";
 
@@ -86,7 +87,7 @@ export default function TrackingPage() {
 
       let photoUrl = "";
       if (isPhotoRequired && file) {
-        photoUrl = "https://via.placeholder.com/600x400.png?text=" + encodeURIComponent(statusId);
+        photoUrl = await compressImageToDataUrl(file);
       }
 
       const coords = await getCurrentCoords();

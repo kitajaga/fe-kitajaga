@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState, useRef } from "react";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faTimes, faPaperPlane } from "@fortawesome/free-solid-svg-icons";
+import { faTimes, faPaperPlane, faLocationDot } from "@fortawesome/free-solid-svg-icons";
 import { io, Socket } from "socket.io-client";
 import { fetchChatHistory, getSocketBaseUrl, getToken, getUser } from "@/lib/api";
 
@@ -55,13 +55,14 @@ export default function ChatModal({ bookingId, onClose }: ChatModalProps) {
         });
       });
 
-      activeSocket.on("progress_update", (data: { statusLabel?: string; status?: string }) => {
+      activeSocket.on("progress_update", (data: { statusLabel?: string; status?: string; photoUrl?: string | null }) => {
         const systemMessage = {
           id: `progress-${Date.now()}`,
           bookingId,
           senderId: "system",
           senderRole: "system",
-          message: `📍 Update: ${data.statusLabel || data.status || "Layanan sedang berlangsung"}`,
+          message: `Update: ${data.statusLabel || data.status || "Layanan sedang berlangsung"}`,
+          photoUrl: data.photoUrl || null,
           sentAt: new Date().toISOString(),
           type: "progress_update",
         };
@@ -157,8 +158,38 @@ export default function ChatModal({ bookingId, onClose }: ChatModalProps) {
           backgroundColor: "#f9fafb"
         }}>
           {messages.map((msg, idx) => {
+            const isSystem = msg.senderRole === "system" || msg.type === "progress_update";
             const isMe = msg.senderId === currentUser?.id;
             const key = msg.id || `chat-${bookingId}-${idx}`;
+            if (isSystem) {
+              const cleanMessage = (msg.message || "").replace(/^📍\s*/, "");
+              return (
+                <div
+                  key={key}
+                  style={{
+                    alignSelf: "center",
+                    backgroundColor: "#e2e8f0",
+                    color: "#334155",
+                    padding: "6px 12px",
+                    borderRadius: "12px",
+                    maxWidth: "90%",
+                    fontSize: "var(--font-size-xs)",
+                    textAlign: "center",
+                  }}
+                >
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                    <FontAwesomeIcon icon={faLocationDot} /> {cleanMessage}
+                  </span>
+                  {msg.photoUrl && (
+                    <img
+                      src={msg.photoUrl}
+                      alt="Foto bukti progress"
+                      style={{ display: "block", margin: "6px auto 0", maxWidth: "180px", borderRadius: "8px" }}
+                    />
+                  )}
+                </div>
+              );
+            }
             return (
               <div key={key} style={{
                 alignSelf: isMe ? "flex-end" : "flex-start",
@@ -171,6 +202,13 @@ export default function ChatModal({ bookingId, onClose }: ChatModalProps) {
                 fontSize: "var(--font-size-sm)"
               }}>
                 <div>{msg.message}</div>
+                {msg.photoUrl && (
+                  <img
+                    src={msg.photoUrl}
+                    alt="Lampiran foto"
+                    style={{ display: "block", marginTop: "6px", maxWidth: "100%", borderRadius: "8px" }}
+                  />
+                )}
                 <div style={{ fontSize: "10px", opacity: 0.7, marginTop: "4px", textAlign: isMe ? "right" : "left" }}>
                   {new Date(msg.sentAt || msg.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </div>

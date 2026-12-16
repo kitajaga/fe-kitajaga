@@ -3,7 +3,8 @@
 import { use, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { FontAwesomeIcon } from "@fortawesome/react-fontawesome";
-import { faArrowLeft, faSpinner, faUserInjured, faBookOpen, faCheckCircle, faTriangleExclamation } from "@fortawesome/free-solid-svg-icons";
+import { faArrowLeft, faSpinner, faUserInjured, faBookOpen, faCheckCircle, faTriangleExclamation, faCheck, faXmark } from "@fortawesome/free-solid-svg-icons";
+import { compressImageToDataUrl } from "@/lib/image";
 import { 
   getBookingDetail, 
   fetchPatientById,
@@ -143,13 +144,27 @@ export default function CaregiverBookingDetailPage({ params }: { params: Promise
       setActionLoading(true);
       let photoUrl = "";
       if (pendingProgress.photoRequired && progressPhoto) {
-        photoUrl = "https://via.placeholder.com/600x400.png?text=Progress+Photo";
+        photoUrl = await compressImageToDataUrl(progressPhoto);
       }
+
+      const fallbackLat = patient?.latitude ?? -7.7476878;
+      const fallbackLng = patient?.longitude ?? 110.4148565;
+      const coords = await new Promise<{ latitude: number; longitude: number }>((resolve) => {
+        if (typeof navigator !== "undefined" && navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(
+            (pos) => resolve({ latitude: pos.coords.latitude, longitude: pos.coords.longitude }),
+            () => resolve({ latitude: fallbackLat, longitude: fallbackLng }),
+            { timeout: 3000 }
+          );
+        } else {
+          resolve({ latitude: fallbackLat, longitude: fallbackLng });
+        }
+      });
 
       const result = await updateBookingProgress(id, { 
         status: pendingProgress.status, 
-        latitude: -6.200000, 
-        longitude: 106.816666, 
+        latitude: coords.latitude, 
+        longitude: coords.longitude, 
         note: progressNote,
         ...(photoUrl && { photoUrl })
       });
@@ -285,14 +300,20 @@ export default function CaregiverBookingDetailPage({ params }: { params: Promise
           <div style={{ marginBottom: "var(--space-2)" }}><strong>Do (Harus Dilakukan):</strong></div>
           <ul className={styles.guideList}>
             {guidebook.do?.map((item: string, idx: number) => (
-              <li key={idx}>{item}</li>
+              <li key={idx}>
+                <FontAwesomeIcon icon={faCheck} style={{ color: "#34d399", marginTop: "3px", flexShrink: 0 }} />
+                <span>{item}</span>
+              </li>
             ))}
           </ul>
 
           <div style={{ marginBottom: "var(--space-2)", marginTop: "var(--space-3)" }}><strong>Don&apos;t (Dilarang):</strong></div>
           <ul className={`${styles.guideList} ${styles.dontList}`}>
             {guidebook.dont?.map((item: string, idx: number) => (
-              <li key={idx}>{item}</li>
+              <li key={idx}>
+                <FontAwesomeIcon icon={faXmark} style={{ color: "#f87171", marginTop: "3px", flexShrink: 0 }} />
+                <span>{item}</span>
+              </li>
             ))}
           </ul>
 
@@ -406,8 +427,8 @@ export default function CaregiverBookingDetailPage({ params }: { params: Promise
                     style={{ width: "100%", padding: "var(--space-2)", border: "1px solid var(--color-border)", borderRadius: "var(--radius-sm)" }}
                   />
                   {progressPhoto && (
-                    <span style={{ fontSize: "var(--font-size-xs)", color: "var(--color-success)", display: "block", marginTop: "var(--space-1)" }}>
-                      ✓ Foto dipilih
+                    <span style={{ fontSize: "var(--font-size-xs)", color: "var(--color-success)", display: "inline-flex", alignItems: "center", gap: "4px", marginTop: "var(--space-1)" }}>
+                      <FontAwesomeIcon icon={faCheck} /> Foto dipilih
                     </span>
                   )}
                 </div>

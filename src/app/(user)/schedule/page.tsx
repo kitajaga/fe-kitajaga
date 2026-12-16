@@ -66,7 +66,7 @@ function getStatusIcon(status: string) {
 type BookingCategory = "ongoing" | "upcoming" | "completed";
 function getBookingCategory(status: string): BookingCategory {
   if (status === "in_progress") return "ongoing";
-  if (["completed", "reported", "payment_failed", "reschedule_failed"].includes(status)) return "completed";
+  if (["completed", "reported", "cancelled", "payment_failed", "reschedule_failed", "disputed"].includes(status)) return "completed";
   return "upcoming";
 }
 

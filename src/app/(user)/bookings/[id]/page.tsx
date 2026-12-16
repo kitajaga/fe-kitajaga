@@ -16,8 +16,10 @@ import { faHospital } from "@fortawesome/free-solid-svg-icons/faHospital";
 import { faRotateRight } from "@fortawesome/free-solid-svg-icons/faRotateRight";
 import { faFileLines } from "@fortawesome/free-solid-svg-icons/faFileLines";
 import { faUserInjured } from "@fortawesome/free-solid-svg-icons/faUserInjured";
+import { faCamera } from "@fortawesome/free-solid-svg-icons/faCamera";
+import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import ChatModal from "@/components/ChatModal";
-import { getBookingDetail, getBookingProgress, fetchPatientById, rateBooking, chargePayment, mockSettlePayment, getToken, getSocketBaseUrl } from "@/lib/api";
+import { getBookingDetail, getBookingProgress, fetchPatientById, rateBooking, chargePayment, getToken, getSocketBaseUrl } from "@/lib/api";
 import { BOOKING_STATUS_LABELS, PROGRESS_LABELS } from "@/lib/constants";
 import styles from "../bookings.module.css";
 import { io } from "socket.io-client";
@@ -48,6 +50,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
   const [rating, setRating] = useState<number>(0);
   const [review, setReview] = useState("");
   const [showChat, setShowChat] = useState(false);
+  const [lightboxPhoto, setLightboxPhoto] = useState<string | null>(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -151,19 +154,6 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
       }
     } catch (err: any) {
       alert("Error memproses pembayaran: " + err.message);
-    } finally {
-      setIsProcessingPayment(false);
-    }
-  };
-
-  const handleMockPay = async () => {
-    setIsProcessingPayment(true);
-    try {
-      await mockSettlePayment(id);
-      alert("Simulasi pembayaran berhasil diselesaikan!");
-      window.location.reload();
-    } catch (err: any) {
-      alert("Error memproses mock pembayaran: " + err.message);
     } finally {
       setIsProcessingPayment(false);
     }
@@ -297,25 +287,15 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
 
         {/* ── Payment Button (matched) ── */}
         {booking.status === "matched" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: "10px" }}>
-            <button 
-              className={styles.primaryAction} 
-              style={{ padding: "16px" }} 
-              id="booking-pay-btn"
-              onClick={handlePay}
-              disabled={isProcessingPayment}
-            >
-              <FontAwesomeIcon icon={faCreditCard} /> {isProcessingPayment ? "Memproses..." : `Bayar Rp${(booking.payment?.amount ?? 150000).toLocaleString("id-ID")}`}
-            </button>
-            <button
-              onClick={handleMockPay}
-              disabled={isProcessingPayment}
-              id="booking-mock-pay-btn"
-              style={{ padding: "12px", background: "transparent", color: "var(--color-primary)", border: "1px dashed var(--color-primary)", borderRadius: "12px", cursor: "pointer", fontWeight: 600 }}
-            >
-              {isProcessingPayment ? "Memproses..." : "Simulasi Bayar Lunas (Demo)"}
-            </button>
-          </div>
+          <button 
+            className={styles.primaryAction} 
+            style={{ padding: "16px" }} 
+            id="booking-pay-btn"
+            onClick={handlePay}
+            disabled={isProcessingPayment}
+          >
+            <FontAwesomeIcon icon={faCreditCard} /> {isProcessingPayment ? "Memproses..." : `Bayar via Midtrans Rp${(booking.payment?.amount ?? 150000).toLocaleString("id-ID")}`}
+          </button>
         )}
 
         {/* ── Progress Timeline (scheduled / in_progress / completed / reported) ── */}
@@ -346,6 +326,44 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                             {new Date(progressEntry.createdAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })}
                           </span>
                           {progressEntry.note && <span className={styles.timelineNote}>{progressEntry.note}</span>}
+                          {progressEntry.photoUrl && (
+                            <button
+                              type="button"
+                              onClick={() => setLightboxPhoto(progressEntry.photoUrl)}
+                              style={{
+                                marginTop: "8px",
+                                padding: 0,
+                                border: "1px solid #e2e8f0",
+                                borderRadius: "10px",
+                                overflow: "hidden",
+                                background: "#f8fafc",
+                                cursor: "pointer",
+                                display: "inline-flex",
+                                flexDirection: "column",
+                                alignItems: "flex-start",
+                                maxWidth: "220px",
+                              }}
+                            >
+                              <img
+                                src={progressEntry.photoUrl}
+                                alt={`Bukti ${PROGRESS_LABELS[status]}`}
+                                style={{ width: "100%", height: "130px", objectFit: "cover", display: "block" }}
+                              />
+                              <span
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "6px",
+                                  padding: "6px 10px",
+                                  fontSize: "12px",
+                                  fontWeight: 600,
+                                  color: "var(--color-primary)",
+                                }}
+                              >
+                                <FontAwesomeIcon icon={faCamera} /> Lihat Foto Bukti
+                              </span>
+                            </button>
+                          )}
                         </>
                       )}
                     </div>
@@ -463,11 +481,11 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                     {isProcessingPayment ? "Memproses..." : "Bayar via Midtrans"}
                   </button>
                   <button 
-                    onClick={handleMockPay} 
-                    disabled={isProcessingPayment}
-                    style={{ padding: "12px", background: "transparent", color: "var(--color-primary)", border: "1px dashed var(--color-primary)", borderRadius: "8px", cursor: "pointer", fontWeight: 600 }}
+                    type="button"
+                    onClick={() => { void loadData(); }}
+                    style={{ padding: "10px", background: "transparent", color: "var(--color-primary)", border: "1px solid var(--color-primary)", borderRadius: "8px", cursor: "pointer", fontWeight: 600, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
                   >
-                    Simulasi Selesai (Mock)
+                    <FontAwesomeIcon icon={faRotateRight} /> Cek Status Pembayaran
                   </button>
                 </div>
               )}
@@ -478,22 +496,13 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                 Tagihan pembayaran belum tersedia atau masih dalam proses pencarian caregiver.
               </p>
               {booking.status === "matched" && (
-                <div style={{ display: "flex", gap: "10px", flexDirection: "column" }}>
-                  <button 
-                    onClick={handlePay} 
-                    disabled={isProcessingPayment}
-                    style={{ padding: "12px", background: "var(--color-primary)", color: "white", borderRadius: "8px", border: "none", cursor: "pointer", fontWeight: 600, width: "100%" }}
-                  >
-                    {isProcessingPayment ? "Memproses..." : "Buat Tagihan & Bayar"}
-                  </button>
-                  <button 
-                    onClick={handleMockPay} 
-                    disabled={isProcessingPayment}
-                    style={{ padding: "12px", background: "transparent", color: "var(--color-primary)", border: "1px dashed var(--color-primary)", borderRadius: "8px", cursor: "pointer", fontWeight: 600, width: "100%" }}
-                  >
-                    Simulasi Bayar Lunas (Demo)
-                  </button>
-                </div>
+                <button 
+                  onClick={handlePay} 
+                  disabled={isProcessingPayment}
+                  style={{ padding: "12px", background: "var(--color-primary)", color: "white", borderRadius: "8px", border: "none", cursor: "pointer", fontWeight: 600, width: "100%" }}
+                >
+                  {isProcessingPayment ? "Memproses..." : "Buat Tagihan & Bayar via Midtrans"}
+                </button>
               )}
             </div>
           )}
@@ -515,6 +524,56 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
       
       {showChat && (
         <ChatModal bookingId={id} onClose={() => setShowChat(false)} />
+      )}
+
+      {lightboxPhoto && (
+        <div
+          onClick={() => setLightboxPhoto(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(0,0,0,0.8)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "16px",
+            zIndex: 10000,
+          }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ position: "relative", maxWidth: "480px", width: "100%" }}
+          >
+            <button
+              type="button"
+              aria-label="Tutup foto"
+              onClick={() => setLightboxPhoto(null)}
+              style={{
+                position: "absolute",
+                top: "-14px",
+                right: "-10px",
+                width: "34px",
+                height: "34px",
+                borderRadius: "50%",
+                border: "none",
+                background: "#ffffff",
+                color: "#0f172a",
+                cursor: "pointer",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: "0 4px 12px rgba(0,0,0,0.3)",
+              }}
+            >
+              <FontAwesomeIcon icon={faXmark} />
+            </button>
+            <img
+              src={lightboxPhoto}
+              alt="Foto bukti tracking caregiver"
+              style={{ width: "100%", maxHeight: "80vh", objectFit: "contain", borderRadius: "12px", background: "#000" }}
+            />
+          </div>
+        </div>
       )}
     </>
   );
