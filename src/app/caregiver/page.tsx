@@ -33,6 +33,8 @@ const TIPS = [
 const ACTIVE_BOOKING_STATUSES = [
   "pending_matching",
   "matched",
+  "paid",
+  "scheduled",
   "in_progress",
   "heading_to_patient",
   "picked_up_patient",
