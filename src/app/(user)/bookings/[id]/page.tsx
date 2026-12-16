@@ -19,7 +19,7 @@ import { faUserInjured } from "@fortawesome/free-solid-svg-icons/faUserInjured";
 import { faCamera } from "@fortawesome/free-solid-svg-icons/faCamera";
 import { faXmark } from "@fortawesome/free-solid-svg-icons/faXmark";
 import ChatModal from "@/components/ChatModal";
-import { getBookingDetail, getBookingProgress, fetchPatientById, rateBooking, chargePayment, getToken, getSocketBaseUrl } from "@/lib/api";
+import { getBookingDetail, getBookingProgress, fetchPatientById, rateBooking, chargePayment, getPaymentStatus, getToken, getSocketBaseUrl } from "@/lib/api";
 import { BOOKING_STATUS_LABELS, PROGRESS_LABELS } from "@/lib/constants";
 import styles from "../bookings.module.css";
 import { io } from "socket.io-client";
@@ -111,14 +111,23 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
     };
   }, [id, loadData]);
 
+  const syncPaymentAndReload = useCallback(async () => {
+    await getPaymentStatus(id).catch(() => null);
+    await loadData();
+  }, [id, loadData]);
+
   // Auto-poll while waiting for matching, payment, or live progress
   useEffect(() => {
     if (!booking || !["pending_matching", "matched", "in_progress"].includes(booking.status)) return;
     const poll = setInterval(() => {
-      loadData();
+      if (booking.status === "matched") {
+        void syncPaymentAndReload();
+      } else {
+        void loadData();
+      }
     }, 5000);
     return () => clearInterval(poll);
-  }, [booking?.status, loadData]);
+  }, [booking?.status, loadData, syncPaymentAndReload]);
 
   const progressStatuses = new Set(progressList.map((p) => p.status));
   const latestProgress = progressList[progressList.length - 1];
@@ -482,7 +491,7 @@ export default function BookingDetailPage({ params }: { params: Promise<{ id: st
                   </button>
                   <button 
                     type="button"
-                    onClick={() => { void loadData(); }}
+                    onClick={() => { void syncPaymentAndReload(); }}
                     style={{ padding: "10px", background: "transparent", color: "var(--color-primary)", border: "1px solid var(--color-primary)", borderRadius: "8px", cursor: "pointer", fontWeight: 600, display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "6px" }}
                   >
                     <FontAwesomeIcon icon={faRotateRight} /> Cek Status Pembayaran
